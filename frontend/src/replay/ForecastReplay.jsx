@@ -1,3 +1,4 @@
+import folds from "./rolling.json";
 import { useRef, useState } from "react";
 import data from "./forecast.json";
 
@@ -87,6 +88,22 @@ export default function ForecastReplay() {
       <p className="text-xs leading-5 text-slate-600">Lower is better. Peaks are intervals with at least {data.peak} observed entries.
         The forest improves average error but misses abrupt surges. The previous interval performs better at peaks.
         {" "}<a href="https://doi.org/10.24432/C5NG78" className="underline">Hutchins, UCI · CC BY 4.0</a></p>
+      <details className="mt-4 border-t pt-3">
+        <summary className="cursor-pointer text-sm font-bold">Rolling validation · 7 weekly refits</summary>
+        <p className="my-2 text-xs text-slate-600">Overlapping historical analysis, independent of the fixed replay above.
+          Each model reserves two weeks for calibration. Median uses all previous weeks at the same slot.</p>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[500px] text-right text-xs tabular-nums">
+            <thead><tr>{["Week", "Forest MAE", "Last MAE", "Median MAE", "Band width", "Coverage", "Peak coverage"]
+              .map(name => <th className="p-1" key={name}>{name}</th>)}</tr></thead>
+            <tbody>{folds.map(f => <tr key={f.week} className="border-t">
+              {[f.week, f.mae.forest, f.mae.last, f.mae.median, f.width,
+                (100*f.coverage).toFixed(1)+"%", f.peakCoverage == null ? "—" : (100*f.peakCoverage).toFixed(1)+"%"]
+                .map((value,i) => <td className="p-1" key={i}>{value}</td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </details>
     </dialog>
   </>;
 }

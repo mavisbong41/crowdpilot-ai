@@ -31,3 +31,12 @@ actual counts after prediction. It diagnoses misses and cannot trigger a live al
 Temporal dependence and distribution shift preclude a coverage guarantee.
 One building in 2005 cannot validate stadium risk, crowd density or interventions.
 The mission agents do not consume these forecasts.
+
+## Rolling diagnostics
+
+Run `python ml/rolling.py` to rebuild the seven one-week evaluations (weeks 9–15).
+For each fold the two preceding weeks calibrate the forest band. Earlier data
+fits the model after one week of lag warm-up. The median baseline uses the same
+half-hour and weekday over all weeks preceding each fold. The interval width is
+measured after clipping its lower bound to zero. These diagnostics reuse known
+history and overlap the fixed benchmark. They do not add new independent data.

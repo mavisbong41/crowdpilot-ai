@@ -1,0 +1,86 @@
+[
+  {
+    "week": 9,
+    "peakCount": 23,
+    "coverage": 0.8631,
+    "peakCoverage": 0.2609,
+    "width": 5.982,
+    "mae": {
+      "forest": 1.922,
+      "last": 2.482,
+      "median": 1.888
+    }
+  },
+  {
+    "week": 10,
+    "peakCount": 22,
+    "coverage": 0.9137,
+    "peakCoverage": 0.5455,
+    "width": 6.852,
+    "mae": {
+      "forest": 1.532,
+      "last": 1.929,
+      "median": 1.527
+    }
+  },
+  {
+    "week": 11,
+    "peakCount": 33,
+    "coverage": 0.875,
+    "peakCoverage": 0.3636,
+    "width": 6.657,
+    "mae": {
+      "forest": 2.148,
+      "last": 2.298,
+      "median": 1.993
+    }
+  },
+  {
+    "week": 12,
+    "peakCount": 27,
+    "coverage": 0.8958,
+    "peakCoverage": 0.2963,
+    "width": 7.058,
+    "mae": {
+      "forest": 1.711,
+      "last": 1.976,
+      "median": 1.515
+    }
+  },
+  {
+    "week": 13,
+    "peakCount": 27,
+    "coverage": 0.9286,
+    "peakCoverage": 0.5556,
+    "width": 7.169,
+    "mae": {
+      "forest": 1.437,
+      "last": 1.726,
+      "median": 1.417
+    }
+  },
+  {
+    "week": 14,
+    "peakCount": 29,
+    "coverage": 0.8542,
+    "peakCoverage": 0.2069,
+    "width": 6.566,
+    "mae": {
+      "forest": 2.127,
+      "last": 2.53,
+      "median": 1.935
+    }
+  },
+  {
+    "week": 15,
+    "peakCount": 37,
+    "coverage": 0.8274,
+    "peakCoverage": 0.1351,
+    "width": 7.179,
+    "mae": {
+      "forest": 2.688,
+      "last": 2.518,
+      "median": 3.043
+    }
+  }
+]
