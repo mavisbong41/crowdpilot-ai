@@ -1,0 +1,15 @@
+{
+  "lexical": {
+    "correct_top1_of_15": 7,
+    "correct_abstentions_of_3": 3
+  },
+  "hybrid": {
+    "correct_top1_of_15": 15,
+    "correct_abstentions_of_3": 3
+  },
+  "routing": {
+    "matched_of_60": 60,
+    "violations": 0,
+    "eligible_for_model_explanation": 8
+  }
+}
