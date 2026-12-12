@@ -16,7 +16,7 @@ jobs:
           node-version: "22"
       - run: python -m pip install -r backend/requirements.txt -r ml/requirements.txt
       - run: python -m unittest discover -s ml
-      - run: python -m unittest test.test_stream test.test_demo_api test.test_contracts test.test_access
+      - run: python -m unittest test.test_stream test.test_demo_api test.test_contracts test.test_access test.test_optimizer
         working-directory: backend
       - run: npm ci && npm run build
         working-directory: frontend

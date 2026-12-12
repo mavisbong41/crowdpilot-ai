@@ -3,7 +3,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 
-from .access import Identity, resolve
+from .access import Identity, resolve, require
+from .optimizer import Proposal, solve, current_rates
+from .business import explain
 from .store import transaction
 
 
@@ -28,6 +30,18 @@ def recent(actor: Actor, request: Request):
             (actor.tenant, actor.venue),
         )
         return [dict(row) for row in rows]
+
+
+@router.post("/options")
+def options(body: Proposal, actor: Actor):
+    require(actor, "planner")
+    return solve(body, current_rates())
+
+
+@router.post("/brief")
+async def brief(body: Proposal, actor: Actor, request: Request):
+    result = options(body, actor)
+    return await explain(result, request.app.state.planning_demo)
 
 
 def install(app: FastAPI, *, demo=False, database=None):
