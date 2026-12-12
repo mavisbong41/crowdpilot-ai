@@ -18,6 +18,11 @@ router = APIRouter(prefix="/api/planning", dependencies=[Depends(private)])
 Actor = Annotated[Identity, Depends(resolve)]
 
 
+@router.get("/mode")
+def mode(request: Request):
+    return {"demo": request.app.state.planning_demo}
+
+
 @router.get("/session")
 def session(actor: Actor, request: Request):
     return {**actor.model_dump(), "demo": request.app.state.planning_demo}
@@ -51,6 +56,6 @@ register(router, Depends(resolve))
 def install(app: FastAPI, *, demo=False, database=None):
     app.state.planning_demo = demo
     app.state.planning_db = database or (
-        "planning-demo.sqlite3" if demo else os.getenv("PLANNING_DB", "planning.sqlite3")
+        os.getenv("PLANNING_DEMO_DB", "planning-demo.sqlite3") if demo else os.getenv("PLANNING_DB", "planning.sqlite3")
     )
     app.include_router(router)

@@ -26,3 +26,5 @@ frontend/dist/
 
 # Local workspace data
 *.sqlite3*
+frontend/test-results/
+frontend/playwright-report/

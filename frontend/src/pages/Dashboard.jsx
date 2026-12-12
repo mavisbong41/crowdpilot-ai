@@ -463,8 +463,8 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-[#f7f9fc] text-slate-950">
-      <header className="h-16 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-full max-w-[1540px] items-center justify-between px-5">
+      <header className="min-h-16 border-b border-slate-200 bg-white">
+        <div className="mx-auto flex min-h-16 max-w-[1540px] flex-wrap items-center justify-between gap-2 px-5 py-2">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-md bg-blue-600 text-white">
               <IconRadar className="h-5 w-5" />
@@ -475,6 +475,7 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="flex items-center gap-5">
+            <a href="#planning" className="text-xs font-bold text-blue-700">Staffing</a>
             <ForecastReplay />
             <StatusBadge status={missionStatus === "ready" ? "ready" : missionStatus} />
           </div>
