@@ -9,5 +9,5 @@ export default function App() {
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
-  return hash === "#planning" ? <Planning /> : <Dashboard />;
+  return import.meta.env.VITE_PLANNING_ONLY === "true" || hash === "#planning" ? <Planning /> : <Dashboard />;
 }

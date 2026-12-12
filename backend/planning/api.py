@@ -8,6 +8,7 @@ from .optimizer import Proposal, solve, current_rates
 from .business import explain
 from .store import transaction
 from .review import register
+from .telemetry import observe
 from .playbooks import evidence
 
 
@@ -63,4 +64,5 @@ def install(app: FastAPI, *, demo=False, database=None):
     app.state.planning_db = database or (
         os.getenv("PLANNING_DEMO_DB", "planning-demo.sqlite3") if demo else os.getenv("PLANNING_DB", "planning.sqlite3")
     )
+    app.middleware("http")(observe)
     app.include_router(router)

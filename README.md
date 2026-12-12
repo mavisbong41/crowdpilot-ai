@@ -6,6 +6,16 @@ planning workflow and review individual recommendations.
 
 **[Forecast methodology](ml/README.md)** · [Training pipeline](ml/forecast.py) · [Mission runtime](backend/services/mission_runtime.py) · [API tests](backend/test/test_demo_api.py)
 
+## Staffing and budget workspace
+
+Run `docker compose up --build --wait` and visit [localhost:8088](http://127.0.0.1:8088)
+for the standalone simulation. For the full local app, select **Staffing** after
+starting the demo backend. Compare S$500, S$580 and S$650 budgets, switch
+between company identities and check how a revision invalidates approval.
+
+**[Demo script, architecture, evaluation and branch order](docs/PLANNING.md)** ·
+[中文路线图](docs/AI_ENGINEER_ROADMAP.zh-CN.md)
+
 ## Try the forecast in two minutes
 
 With Node.js 22 or newer, run the following from the repository root.
@@ -39,6 +49,11 @@ by **6.7%** against persistence and **17.6%** against the weekly baseline.
 At peaks (17+ actual entries), persistence won. The residual band calibrated
 for 90% coverage covered 87.7% overall and just 29.3% at peaks. This is a
 reason to investigate surge-specific models before using forecasts for alerts.
+
+A separate rolling diagnostic over seven historical folds found mean weekly
+MAE of 1.903 for the seasonal median, 1.938 for the forest and 2.208 for
+persistence. The median slightly outperformed the forest in this comparison.
+These folds reuse known history. Open **Rolling validation** in Forecast lab.
 
 The replay and stadium planner are independent. The building data does not
 validate stadium crowd risk. The map is illustrative and utilization is

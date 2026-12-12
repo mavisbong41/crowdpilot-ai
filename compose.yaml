@@ -1,0 +1,16 @@
+services:
+  sandbox:
+    build: .
+    ports:
+      - "127.0.0.1:8088:8000"
+    environment:
+      PLANNING_SANDBOX: "true"
+    volumes:
+      - demo-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/planning/mode', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  demo-data:
