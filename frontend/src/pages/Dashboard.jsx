@@ -266,10 +266,6 @@ function ActivityFeed({ items }) {
 
 function MissionSummary({ status, agentState, actions, result }) {
   const completed = Object.values(agentState).filter((agent) => agent.status === "completed").length;
-  const confidence = actions.length
-    ? Math.round(actions.reduce((sum, action) => sum + action.confidence, 0) / actions.length)
-    : null;
-
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
       <div className="grid grid-cols-4 gap-2">
@@ -277,7 +273,7 @@ function MissionSummary({ status, agentState, actions, result }) {
           ["Mission status", status],
           ["Agents completed", `${completed} / ${agents.length}`],
           ["Actions generated", actions.length],
-          ["Confidence score", confidence ? `${confidence}%` : "--"],
+          ["Forecast risk", result?.agents?.forecast?.risk_level ?? "--"],
         ].map(([label, value]) => (
           <div key={label} className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
             <p className="text-[9px] font-bold uppercase tracking-[0.08em] text-slate-500">{label}</p>
@@ -320,7 +316,7 @@ function ActionPlans({ missionId, actions, decisions, onDecision }) {
                     <h3 className="mt-1 text-sm font-black text-slate-950">{action.description}</h3>
                   </div>
                   <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-[9px] font-black text-emerald-700">
-                    {action.confidence}%
+                    {action.action_id}
                   </span>
                 </div>
                 <p className="mt-2 text-[11px] text-slate-600"><strong>Priority:</strong> {action.priority}</p>

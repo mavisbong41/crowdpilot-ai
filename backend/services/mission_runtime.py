@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -26,23 +27,44 @@ class MissionRecord:
 
 class MissionRuntime:
     def __init__(self) -> None:
+        self._tasks: set[asyncio.Task] = set()
         self.missions: dict[str, MissionRecord] = {}
         self.session_service = InMemorySessionService()
 
-    async def create(self, payload: CoordinatorInput) -> MissionRecord:
+    def _register(self, payload: CoordinatorInput) -> MissionRecord:
         mission_id = uuid4().hex
         record = MissionRecord(
             mission_id=mission_id,
             payload=payload,
         )
         self.missions[mission_id] = record
-        
-        if settings.demo_mode:
-            await self._run_demo(record)
-        else:
-            await self._run(record)
-            
         return record
+
+    async def create(self, payload: CoordinatorInput) -> MissionRecord:
+        """CLI callers wait for completion."""
+        record = self._register(payload)
+        await self._execute(record)
+        return record
+
+    def start(self, payload: CoordinatorInput) -> MissionRecord:
+        """HTTP callers can subscribe while agents are running."""
+        record = self._register(payload)
+        task = asyncio.create_task(self._execute(record))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return record
+
+    async def _execute(self, record: MissionRecord) -> None:
+        try:
+            if settings.demo_mode:
+                await self._run_demo(record)
+            else:
+                await self._run(record)
+        except Exception:
+            logging.exception("Mission %s failed", record.mission_id)
+            record.status = "failed"
+            await self._emit(record, "agent_failed", agent=self._current_agent(record),
+                             message="Mission failed. Check the backend logs.")
 
     def get(self, mission_id: str) -> MissionRecord | None:
         return self.missions.get(mission_id)
@@ -71,6 +93,9 @@ class MissionRuntime:
             return False
 
         record.action_decisions[action_index] = decision
+
+        if settings.demo_mode:
+            return True
 
         asyncio.create_task(
             mongodb_mcp.update_one(
@@ -137,9 +162,9 @@ class MissionRuntime:
 
         forecast_json = {
     "risk_level": "critical",
-    "utilization_ratio": 0.94,
-    "attendance": 80000,
-    "capacity": 88000,
+    "utilization_ratio": record.payload.expected_attendance / record.payload.venue_capacity,
+    "attendance": record.payload.expected_attendance,
+    "capacity": record.payload.venue_capacity,
     "congestion_zones": [
         {
             "zone": "Gate A",
@@ -208,7 +233,6 @@ class MissionRuntime:
                     "action_id": f"ACT-00{index+1}",
                     "description": action_str,
                     "priority": "high",
-                    "confidence": 94,
                     "impact": "Mitigates congestion.",
                 },
             )
@@ -301,6 +325,11 @@ class MissionRuntime:
             except json.JSONDecodeError as e:
                 raise RuntimeError(f"Forecast agent returned invalid JSON: {forecast_response!r}") from e
 
+            forecast_json.update(
+                attendance=data.expected_attendance,
+                capacity=data.venue_capacity,
+                utilization_ratio=data.expected_attendance / data.venue_capacity,
+            )
             await self._emit(record, "activity", agent="forecast", message=f"Risk assessment concluded: {forecast_json.get('risk_level', 'unknown')} risk layer generated.")
             await self._emit(record, "agent_completed", agent="forecast", output=forecast_json)
             await self._emit(record, "agent_handoff", from_agent="forecast", to_agent="incident")
@@ -319,7 +348,9 @@ class MissionRuntime:
                 role="user",
                 parts=[
                     types.Part(
-                        text=json.dumps(forecast_json)
+                        text=json.dumps({"forecast": forecast_json, "incidents": [
+                            item.model_dump(mode="json") for item in data.incident_data
+                        ]})
                     )
                 ]
             )
@@ -340,7 +371,7 @@ class MissionRuntime:
             except json.JSONDecodeError as e:
                 raise RuntimeError(f"Incident agent returned invalid JSON: {incident_response!r}") from e
 
-            await self._emit(record, "activity", agent="incident", message=f"Incident pattern classified: {incident_json.get('incident_type', 'None')}. Playbook verification successful.")
+            await self._emit(record, "activity", agent="incident", message=f"Incident pattern classified: {incident_json.get('incident_type', 'None')}. Review the proposed response.")
             await self._emit(record, "agent_completed", agent="incident", output=incident_json)
             await self._emit(record, "agent_handoff", from_agent="incident", to_agent="resource")
             
@@ -424,7 +455,6 @@ class MissionRuntime:
                     "action_id": f"ACT-00{index+1}",
                     "description": action_str,
                     "priority": operation_json.get("priority", "medium"),
-                    "confidence": 94,
                     "impact": "Mitigates critical congestion layer."
                 }
                 await self._emit(
@@ -434,7 +464,7 @@ class MissionRuntime:
                     action=action
                 )
 
-            await self._emit(record, "activity", agent="action", message="Deployment plan saved to system of record via MongoDB MCP.")
+            await self._emit(record, "activity", agent="action", message="Draft plan generated for operator review.")
             await self._emit(record, "agent_completed", agent="action", output=operation_json)
 
             await mongodb_mcp.insert_one(
@@ -476,7 +506,7 @@ class MissionRuntime:
                 record,
                 "agent_failed",
                 agent=self._current_agent(record),
-                message=str(exc)
+                message="Agent execution failed. Check the backend logs."
                 )
             
     @staticmethod

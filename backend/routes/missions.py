@@ -15,7 +15,7 @@ class ActionDecision(BaseModel):
 
 @router.post("/start", status_code=202)
 async def start_mission(payload: CoordinatorInput):
-    mission = mission_runtime.create(payload)
+    mission = mission_runtime.start(payload)
     return {"mission_id": mission.mission_id, "status": mission.status}
 
 
@@ -62,10 +62,11 @@ async def mission_events(websocket: WebSocket, mission_id: str):
         return
 
     try:
-        for event in mission.events:
+        # Events arriving during replay are already queued.
+        for event in tuple(mission.events):
             await websocket.send_json(event)
-        if mission.status in ("completed", "failed"):
-            return
+            if event["type"] in ("mission_completed", "agent_failed"):
+                return
 
         while True:
             event = await queue.get()
