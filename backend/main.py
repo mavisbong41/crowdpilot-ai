@@ -68,3 +68,7 @@ app.include_router(incidents.router, prefix="/api/incidents", tags=["incidents"]
 app.include_router(plans.router, prefix="/api/plans", tags=["operation_plans"])
 app.include_router(missions.router, prefix="/api/mission", tags=["missions"])
 app.include_router(agents.router, prefix="/api/agents", tags=["agents"])
+# Synthetic identities are only mounted for the explicit local demo.
+if settings.demo_mode:
+    from planning.api import install
+    install(app, demo=True)
