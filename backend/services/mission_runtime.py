@@ -206,7 +206,7 @@ class MissionRuntime:
         }
 
         operation_json = {
-            "mission_name": "World Cup Final Safety Plan",
+            "mission_name": f"{record.payload.event_name or 'Event'} Safety Plan",
             "priority": "High",
             "objective": "Prevent crowd surge and maintain safe movement.",
             "actions": [

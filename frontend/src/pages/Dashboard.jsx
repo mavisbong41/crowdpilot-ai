@@ -1,3 +1,4 @@
+import ForecastReplay from "../replay/ForecastReplay.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import AgentPipeline from "../components/AgentPipeline.jsx";
 import { api, missionWebSocketUrl } from "../api/client.js";
@@ -145,7 +146,7 @@ function formatTime(timestamp) {
 function StatusBadge({ status }) {
   const styles = {
     ready: "border-slate-200 bg-slate-100 text-slate-600",
-    running: {dot: "bg-blue-500 animate-pulse",badge: "border-blue-200 bg-blue-50 text-blue-700",card: "border-blue-300 bg-blue-50 animate-pulse",},
+    running: "border-blue-200 bg-blue-50 text-blue-700",
     completed: "border-emerald-200 bg-emerald-50 text-emerald-700",
     failed: "border-red-200 bg-red-50 text-red-700",
   };
@@ -163,7 +164,6 @@ function OperationalView({ forecast, status }) {
   const critical =  Array.isArray(zones)
     ? zones[0]
     : null;
-    <p>{critical || "--"}</p>
   const density = forecast ? Math.round(forecast.utilization_ratio * 100) : 0;
 
   return (
@@ -171,9 +171,9 @@ function OperationalView({ forecast, status }) {
       <div className="mb-3 flex items-center justify-between">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-blue-700">Operational visualization</p>
-          <h2 className="text-base font-black text-slate-950">Venue Density Forecast</h2>
+          <h2 className="text-base font-black text-slate-950">Venue capacity overview</h2>
         </div>
-        <span className="text-[10px] font-bold uppercase text-slate-500">{status === "running" ? "Live prediction" : "Current view"}</span>
+        <span className="text-[10px] font-bold uppercase text-slate-500">{status === "running" ? "Processing" : "Illustrative map"}</span>
       </div>
 
       <div className="grid h-[calc(100%-46px)] min-h-[260px] grid-cols-[minmax(0,1fr)_112px] gap-3">
@@ -203,16 +203,16 @@ function OperationalView({ forecast, status }) {
 
         <div className="space-y-2">
           <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-            <p className="text-[9px] font-bold uppercase text-slate-500">Predicted density</p>
-            <p className={`mt-1 text-2xl font-black ${density >= 85 ? "text-red-600" : "text-slate-950"}`}>{density ? `${density}%` : "--"}</p>
+            <p className="text-[9px] font-bold uppercase text-slate-500">Expected utilization</p>
+            <p className={`mt-1 text-2xl font-black ${density >= 85 ? "text-red-600" : "text-slate-950"}`}>{forecast ? `${density}%` : "--"}</p>
           </div>
           <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-            <p className="text-[9px] font-bold uppercase text-slate-500">Critical zone</p>
-            <p className="mt-1 truncate text-sm font-black text-slate-950">{critical?.zone || "--"}</p>
+            <p className="text-[9px] font-bold uppercase text-slate-500">First flagged zone</p>
+            <p className="mt-1 truncate text-sm font-black text-slate-950">{typeof critical === "string" ? critical : critical?.zone || "--"}</p>
           </div>
           <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-            <p className="text-[9px] font-bold uppercase text-slate-500">Trend</p>
-            <p className="mt-1 text-sm font-black text-slate-950">{density ? "Increasing" : "Awaiting run"}</p>
+            <p className="text-[9px] font-bold uppercase text-slate-500">Risk level</p>
+            <p className="mt-1 text-sm font-black text-slate-950">{forecast?.risk_level ?? "Awaiting run"}</p>
           </div>
         </div>
       </div>
@@ -285,7 +285,7 @@ function MissionSummary({ status, agentState, actions, result }) {
   );
 }
 
-function ActionPlans({ missionId, actions, decisions, onDecision }) {
+function ActionPlans({ ready, missionId, actions, decisions, onDecision }) {
   async function decide(index, decision) {
     await api.decideAction(missionId, index, decision);
     onDecision(index, decision);
@@ -324,7 +324,7 @@ function ActionPlans({ missionId, actions, decisions, onDecision }) {
                 <div className="mt-3 flex gap-2">
                   <button
                     type="button"
-                    disabled={Boolean(decision)}
+                    disabled={!ready || Boolean(decision)}
                     onClick={() => decide(index, "approved")}
                     className="flex-1 rounded-md bg-slate-950 px-3 py-2 text-[10px] font-black uppercase text-white disabled:opacity-45"
                   >
@@ -332,7 +332,7 @@ function ActionPlans({ missionId, actions, decisions, onDecision }) {
                   </button>
                   <button
                     type="button"
-                    disabled={Boolean(decision)}
+                    disabled={!ready || Boolean(decision)}
                     onClick={() => decide(index, "rejected")}
                     className="flex-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-[10px] font-black uppercase text-slate-700 disabled:opacity-45"
                   >
@@ -350,6 +350,7 @@ function ActionPlans({ missionId, actions, decisions, onDecision }) {
 
 export default function Dashboard() {
   const [eventId, setEventId] = useState(eventOptions[0].id);
+  const [isDemo, setIsDemo] = useState(false);
   const [missionId, setMissionId] = useState("");
   const [missionStatus, setMissionStatus] = useState("ready");
   const [agentState, setAgentState] = useState(initialAgentState);
@@ -451,6 +452,7 @@ export default function Dashboard() {
 
     try {
       const started = await api.startMission(payload);
+      setIsDemo(started.mode === "demo");
       setMissionId(started.mission_id);
       connectMissionSocket(started.mission_id);
     } catch (err) {
@@ -473,7 +475,7 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="flex items-center gap-5">
-            <span className="hidden text-xs font-bold text-slate-500 sm:block">Mission Control</span>
+            <ForecastReplay />
             <StatusBadge status={missionStatus === "ready" ? "ready" : missionStatus} />
           </div>
         </div>
@@ -534,6 +536,7 @@ export default function Dashboard() {
           </button>
         </section>
 
+        {isDemo && <p className="text-xs font-bold text-amber-800">Simulation · Scripted scenarios and local decisions only</p>}
         {error && (
           <div className="rounded-md border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-700">
             {error}
@@ -551,6 +554,7 @@ export default function Dashboard() {
           <div className="grid min-h-0 gap-3 xl:grid-rows-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
             <ActivityFeed items={activity} />
             <ActionPlans
+              ready={missionStatus === "completed"}
               missionId={missionId}
               actions={actions}
               decisions={decisions}

@@ -16,9 +16,14 @@ setup_logging()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if settings.demo_mode:
+        yield
+        return
     await connect_db()
-    yield
-    await close_db()
+    try:
+        yield
+    finally:
+        await close_db()
 
 app = FastAPI(
     title="CrowdPilot AI",

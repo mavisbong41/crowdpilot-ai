@@ -3,6 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
+from config import settings
 from models.mission import CoordinatorInput
 from services.mission_runtime import mission_runtime
 
@@ -16,7 +17,11 @@ class ActionDecision(BaseModel):
 @router.post("/start", status_code=202)
 async def start_mission(payload: CoordinatorInput):
     mission = mission_runtime.start(payload)
-    return {"mission_id": mission.mission_id, "status": mission.status}
+    return {
+        "mission_id": mission.mission_id,
+        "status": mission.status,
+        "mode": "demo" if settings.demo_mode else "live",
+    }
 
 
 @router.get("/{mission_id}")
