@@ -1,0 +1,37 @@
+[
+  {
+    "tenant": "Orchid",
+    "venue": "Hall A",
+    "ref": "Visitor services · v1 §1",
+    "topic": "min_cost",
+    "text": "Choose the lowest cost option that covers both desks."
+  },
+  {
+    "tenant": "Orchid",
+    "venue": "Hall A",
+    "ref": "Visitor services · v1 §2",
+    "topic": "reserve",
+    "text": "Reserve one relief position when the objective prioritizes coverage and funding permits."
+  },
+  {
+    "tenant": "Orchid",
+    "venue": "Hall A",
+    "ref": "Visitor services · v1 §3",
+    "topic": "only_feasible",
+    "text": "A single feasible option still requires independent review."
+  },
+  {
+    "tenant": "Orchid",
+    "venue": "Hall A",
+    "ref": "Visitor services · v1 §4",
+    "topic": "budget_gap",
+    "text": "A budget shortfall requires a revised quote or budget review."
+  },
+  {
+    "tenant": "Orchid",
+    "venue": "Hall A",
+    "ref": "Visitor services · v1 §5",
+    "topic": "staff_gap",
+    "text": "A staff capacity shortage requires confirmation of available staff before pricing."
+  }
+]

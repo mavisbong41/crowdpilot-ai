@@ -1,6 +1,5 @@
 """An optional read-only ADK agent selects supporting statements, never amounts."""
 import asyncio
-import json
 import os
 from typing import Literal
 
@@ -22,7 +21,7 @@ def projection(result):
     }
 
 
-async def explain(result, demo):
+async def explain(result, demo, reference):
     if result["reason"] not in ("min_cost", "reserve"):
         return {"source": "rules", "summary": result["reason"]}
     expected = "cost" if result["reason"] == "min_cost" else "coverage"
@@ -38,7 +37,7 @@ async def explain(result, demo):
             instruction="Cite the selected candidate. Emphasize cost for min_cost and coverage for reserve.",
         )
         async with asyncio.timeout(20):
-            answer = await invoke(agent, projection(result), Brief, uuid4().hex)
+            answer = await invoke(agent, {**projection(result), "approved_reference": reference}, Brief, uuid4().hex)
         if answer.evidence == result["selected"] and answer.emphasis == expected:
             return {"source": "adk", "summary": answer.emphasis}
     except Exception:

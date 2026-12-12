@@ -11,6 +11,7 @@ const card = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 const initial = { budget_minor: 65000, objective: "min_cost", demand: {desk_a: 3, desk_b: 2, available: 6, hours: 4} };
 const roles = {planner: "Mei · Planner", reviewer: "Alex · Reviewer", executor: "Sam · Executor", other: "Lee · Other company"};
 const messages = {
+  no_evidence: "No authorized playbook entry. Ask the supervisor for guidance.",
   cost: "Both options meet demand. Choose the lower quote.",
   coverage: "Both options fit. Include the extra relief position.",
   only_feasible: "Only the base shift meets the constraints.",
@@ -175,6 +176,10 @@ function Workspace({token, id, select}) {
             {plan ? "Submit new revision" : "Submit for review"}</button>
         </div>}
         {brief && <p className="rounded-xl bg-blue-50 p-4 text-sm">{messages[brief.summary]} · {brief.source}</p>}
+        {brief?.evidence && <figure className={card}>
+          <figcaption className="text-xs font-bold text-blue-700">{brief.evidence.ref}</figcaption>
+          <blockquote className="mt-2 text-sm">{brief.evidence.text}</blockquote>
+        </figure>}
         {plan && <section className={card}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-bold">Decision log · v{plan.revision}</h2>

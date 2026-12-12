@@ -8,6 +8,7 @@ from .optimizer import Proposal, solve, current_rates
 from .business import explain
 from .store import transaction
 from .review import register
+from .playbooks import evidence
 
 
 def private(response: Response):
@@ -47,7 +48,11 @@ def options(body: Proposal, actor: Actor):
 @router.post("/brief")
 async def brief(body: Proposal, actor: Actor, request: Request):
     result = options(body, actor)
-    return await explain(result, request.app.state.planning_demo)
+    demo = request.app.state.planning_demo
+    source = evidence(actor, demo, result["reason"])
+    if source is None:
+        return {"source": "manual", "summary": "no_evidence", "evidence": None}
+    return {**await explain(result, demo, source["ref"]), "evidence": source}
 
 
 register(router, Depends(resolve))
