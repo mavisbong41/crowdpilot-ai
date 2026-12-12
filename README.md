@@ -1,261 +1,111 @@
 # CrowdPilot AI
 
-### Turning Operational Data into Actionable Decisions for Large-Scale Events
+A decision-support prototype for event operators. Explore the errors of a
+half-hour entrance forecast, then follow a simulated event through a multi-agent
+planning workflow and review individual recommendations.
 
-## Table of Contents
+**[Forecast methodology](ml/README.md)** · [Training pipeline](ml/forecast.py) · [Mission runtime](backend/services/mission_runtime.py) · [API tests](backend/test/test_demo_api.py)
 
-- [Problem](#problem)
-- [Architecture](#architecture)
-- [Multi-Agent Workflow](#multi-agent-workflow)
-- [MongoDB MCP Integration](#mongodb-mcp-integration)
-- [Technology Stack](#technology-stack)
-- [Project Structure](#project-structure)
-- [Example Operational Scenario](#example-operational-scenario)
-- [Hosted Project Notice](#hosted-project-notice)
-- [Why CrowdPilot AI](#why-crowdpilot-ai)
-- [License](#license)
+## Try the forecast in two minutes
 
----
+With Node.js 22 or newer, run the following from the repository root.
 
-## Problem
+```sh
+cd frontend
+npm ci
+npm run dev
+```
 
-Large-scale events generate huge amounts of operational information:
+Open [localhost:5173](http://localhost:5173) and select **Forecast lab**.
+Drag the time slider, switch the comparison series, then select **Jump to
+largest miss**. This view uses a checked-in evaluation artifact and works
+without a backend, cloud account or API key.
 
-- Historical crowd incidents
-- Emergency response procedures
-- Resource availability
-- Venue risk assessments
-- Operational playbooks
+## What the model learned
 
-Unfortunately, this information is often scattered across documents, spreadsheets, reports, and disconnected systems.
+The random forest forecasts entries at one building entrance for the next
+30 minutes. The last three weeks of the [UCI CalIt2 dataset](https://doi.org/10.24432/C5NG78)
+were held out chronologically. Each forecast has access to prior measurements
+through the preceding interval.
 
-During critical situations, operators waste valuable time searching for information instead of making decisions.
+| Method | MAE across 1,008 intervals | MAE across 99 peaks |
+| --- | ---: | ---: |
+| Random forest | **2.106** | 9.869 |
+| Previous interval | 2.258 | **8.343** |
+| Same time last week | 2.555 | 11.071 |
 
-CrowdPilot AI solves this by allowing multiple AI agents to retrieve operational intelligence directly from MongoDB Atlas through MongoDB MCP and transform data into actionable plans.
+Errors are measured in entries per half hour. The forest reduced overall MAE
+by **6.7%** against persistence and **17.6%** against the weekly baseline.
+At peaks (17+ actual entries), persistence won. The residual band calibrated
+for 90% coverage covered 87.7% overall and just 29.3% at peaks. This is a
+reason to investigate surge-specific models before using forecasts for alerts.
 
----
+The replay and stadium planner are independent. The building data does not
+validate stadium crowd risk. The map is illustrative and utilization is
+expected attendance divided by venue capacity.
 
-## Architecture
+## Run the mission simulation
+
+Keep the frontend running. In a second terminal, use Python 3.12 in a virtual
+environment and run the following from the repository root.
+
+```sh
+cd backend
+python -m pip install -r requirements.txt
+# macOS or Linux
+DEMO_MODE=true python -m uvicorn main:app --port 8000
+```
+
+In PowerShell, use these last two lines after installing dependencies.
+
+```powershell
+$env:DEMO_MODE = "true"
+python -m uvicorn main:app --port 8000
+```
+
+Select **Execute Mission**, watch the handoffs and review each proposed action.
+Demo mode uses scripted agent responses and in-memory decisions. Database-backed
+CRUD endpoints require a configured database. No real-world action is dispatched.
+
+## Mission architecture
 
 ```mermaid
-flowchart TD
-
-A[Operations Dashboard]
-
-A --> B[FastAPI Backend]
-
-B --> C[Google ADK Multi-Agent System]
-
-C --> D[Forecast Agent]
-C --> E[Incident Agent]
-C --> F[Resource Agent]
-C --> G[Operation Planning Agent]
-
-D --> H[Gemini 3]
-E --> H
-F --> H
-G --> H
-
-H --> I[MongoDB MCP Server]
-
-I --> J[(MongoDB Atlas)]
-
-J --> K[Historical Events]
-J --> L[Incident Playbooks]
-J --> M[Resource Inventory]
-J --> N[Operation Plans]
-
-G --> O[Operational Recommendations]
-
-O --> A
+flowchart LR
+  UI[React dashboard] -->|POST start| API[FastAPI]
+  API --> Runtime[Mission runtime]
+  Runtime -->|WebSocket replay and updates| UI
+  Runtime -->|Demo| Fixtures[Scripted scenario]
+  Runtime -->|Live| F[Forecast] --> I[Incident] --> R[Resource] --> P[Operation plan]
+  F & I & R & P --> Tools[ADK tools / MongoDB MCP]
+  UI -->|Review decision| API
 ```
 
----
+The live path uses Google ADK runners, Gemini and MongoDB MCP. It requires
+provider credentials, MongoDB collections and a working MCP server. See
+[environment settings](backend/.env.example) and the [MCP client](backend/mcp_tools/mongodb_mcp_client.py).
+The live path depends on model availability and quotas. Mission state and
+socket subscriptions are process-local. Run a single worker for the demo.
+This prototype is for evaluation and human review only.
 
-## Multi-Agent Workflow
+## Verification
 
-### Forecast Agent
+From the repository root with the backend dependencies installed, run the
+following to reproduce the model and exercise the API without cloud services.
 
-Evaluates event risk levels using:
-
-- Attendance forecasts
-- Venue capacity
-- Historical event intelligence
-- Crowd density indicators
-
-Outputs:
-
-- Risk classification
-- Congestion prediction
-- Monitoring recommendations
-
-### Incident Agent
-
-Retrieves operational response procedures from MongoDB Atlas.
-
-Outputs:
-
-- Relevant incident playbooks
-- Escalation procedures
-- Emergency actions
-
-### Resource Agent
-
-Analyzes available operational resources.
-
-Outputs:
-
-- Staffing recommendations
-- Equipment allocation
-- Coverage analysis
-
-### Operation Planning Agent
-
-Combines outputs from all agents and generates:
-
-- Deployment plans
-- Risk mitigation actions
-- Monitoring priorities
-- Operational recommendations
-
----
-
-## MongoDB MCP Integration
-
-MongoDB serves as the operational intelligence backbone of CrowdPilot AI.
-
-Agents access MongoDB through MongoDB MCP to retrieve:
-
-- Historical event records
-- Incident response playbooks
-- Resource inventories
-- Operational plans
-- Risk classifications
-
-Instead of hardcoding knowledge into prompts, agents dynamically retrieve operational intelligence at runtime.
-
-This enables:
-
-- Better decision making
-- Scalable knowledge management
-- Real-time operational grounding
-
----
-
-## Technology Stack
-
-### AI & Agents
-
-- Gemini 3
-- Google ADK
-- Model Context Protocol (MCP)
-- MongoDB MCP Server
-
-### Backend
-
-- Python
-- FastAPI
-- Pydantic
-- Motor
-
-### Database
-
-- MongoDB Atlas
-
-### Frontend
-
-- React
-- Vite
-- Tailwind CSS
-
-### Cloud & Deployment
-
-- Render
-- Vercel
-- MongoDB Atlas
-- Google Cloud
-
----
-
-## Project Structure
-
-```text
-crowdpilot-ai/
-
-├── frontend/
-│   ├── dashboard
-│   └── visualization
-│
-├── backend/
-│   ├── agents/
-│   │   ├── forecast_agent
-│   │   ├── incident_agent
-│   │   ├── resource_agent
-│   │   └── planning_agent
-│   │
-│   ├── services/
-│   ├── routes/
-│   ├── database/
-│   └── mcp_tools/
-│
-└── deployment/
+```sh
+python -m pip install -r ml/requirements.txt
+python -m unittest discover -s ml
+cd backend
+python -m unittest test.test_stream test.test_demo_api
+cd ../frontend
+npm run build
 ```
 
----
-
-## Example Operational Scenario
-
-### Input
-
-- Event Attendance: 18,000
-- Venue Capacity: 20,000
-
-### CrowdPilot AI Will
-
-1. Assess crowd risk
-2. Retrieve similar historical events
-3. Analyze available resources
-4. Retrieve emergency playbooks
-5. Generate deployment recommendations
-
-### Output
-
-- Risk level
-- Monitoring zones
-- Staffing plan
-- Resource allocation
-- Incident response guidance
-
----
-
-## Hosted Project Notice
-
-**Important for Judges & Reviewers**
-
-The hosted deployment now runs in **Production Mode**, using real **Gemini 3 Flash Preview** reasoning (`gemini-3-flash-preview`) and live MongoDB MCP integration.
-
-- All agents (Coordinator, Forecast, Incident, Resource, Operation) operate on real operational data rather than mocked data.  
-- **API quota limitations:** Gemini 3 Flash Preview requests are subject to rate limits and current API key quota. Very large or concurrent missions may fail or pause midway if the quota is exceeded.  
-- To mitigate issues, the system may queue operations or gracefully handle API errors, but some actions (especially later stages like the Operation Planning Agent) may not complete if the API limit is hit.  
-- For uninterrupted full production runs, upgrading your API plan or running on higher-memory instances is recommended.  
-- Reviewers should be aware that partial runs due to quota limits are expected and part of normal operation under restricted API usage.  
-
-This ensures that reviewers understand the system is fully functional in production, but may be **rate-limited or temporarily blocked** due to API constraints.
-
----
-
-## Why CrowdPilot AI
-
-Most AI systems answer questions.
-
-CrowdPilot helps operators make decisions.
-
-By combining Gemini reasoning with MongoDB operational intelligence through MCP, CrowdPilot demonstrates how AI agents can support real-world operational planning rather than simply generating text.
-
-The platform focuses on turning operational data into actionable decisions, helping event operators respond faster, allocate resources more effectively, and proactively manage risks before incidents occur.
-
----
+The tests check feature cutoffs, baseline alignment, replay reproducibility,
+background failures, WebSocket delivery, approvals and reconnection.
 
 ## License
 
-MIT License
+[MIT](LICENSE) for code. Jon Hutchins (2006), CalIt2 Building People Counts,
+UCI Machine Learning Repository, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+See [data provenance and transformations](ml/README.md).

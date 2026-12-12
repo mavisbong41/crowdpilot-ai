@@ -83,4 +83,3 @@ if __name__ == "__main__":
     report = evaluate()
     REPLAY.write_text(json.dumps(report, separators=(",", ":")) + "\n")
     print({k: v for k, v in report.items() if not isinstance(v, list)})
-
