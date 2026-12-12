@@ -7,6 +7,7 @@ from .access import Identity, resolve, require
 from .optimizer import Proposal, solve, current_rates
 from .business import explain
 from .store import transaction
+from .review import register
 
 
 def private(response: Response):
@@ -42,6 +43,9 @@ def options(body: Proposal, actor: Actor):
 async def brief(body: Proposal, actor: Actor, request: Request):
     result = options(body, actor)
     return await explain(result, request.app.state.planning_demo)
+
+
+register(router, Depends(resolve))
 
 
 def install(app: FastAPI, *, demo=False, database=None):

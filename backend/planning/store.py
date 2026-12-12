@@ -19,6 +19,13 @@ CREATE TABLE IF NOT EXISTS plans (
     receipt TEXT UNIQUE
 );
 CREATE INDEX IF NOT EXISTS scope ON plans(tenant, venue);
+CREATE TABLE IF NOT EXISTS versions (
+    plan_id TEXT NOT NULL REFERENCES plans(id),
+    revision INTEGER NOT NULL,
+    digest TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY(plan_id, revision)
+);
 CREATE TABLE IF NOT EXISTS events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     plan_id TEXT NOT NULL REFERENCES plans(id),
