@@ -84,9 +84,6 @@ async def get_incident_playbook(incident_type: str) -> list:
 
     parsed = _parse_mcp_result(result)
 
-    print("\n===== PLAYBOOK RESULT =====")
-    print(parsed)
-    print("===========================\n")
 
     return parsed
 
@@ -106,7 +103,8 @@ async def save_operation_plan(plan: dict) -> dict:
             "documents": [plan],
         },
     )
-    # The write result is informational; return a simple ack
+    if getattr(result, "isError", False) or not result.content:
+        raise RuntimeError("Plan write not acknowledged")
     return {"saved": True, "collection": "operation_plans"}
 
 
@@ -124,12 +122,7 @@ class MongoMCPWrapper:
                 "filter": filter or {},
             },
         )
-        print("\n===== RAW MCP RESULT =====")
-        print(result)
         parsed = _parse_mcp_result(result)
-        print("===== PARSED =====")
-        print(parsed)
-        print("====================\n")
         return parsed
 
     async def insert_one(self, collection: str, document: dict):
@@ -141,6 +134,8 @@ class MongoMCPWrapper:
                 "documents": [document],
             },
         )
+        if getattr(result, "isError", False) or not result.content:
+            raise RuntimeError("Database write not acknowledged")
         return result
 
     async def update_one(self, collection: str, filter: dict, update: dict):
@@ -154,6 +149,8 @@ class MongoMCPWrapper:
                 "upsert": False,
             },
         )
+        if getattr(result, "isError", False) or not result.content:
+            raise RuntimeError("Database write not acknowledged")
         return result
 
 async def get_resource_template(severity: str):

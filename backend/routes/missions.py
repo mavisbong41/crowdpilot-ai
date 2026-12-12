@@ -44,7 +44,7 @@ async def decide_action(
     action_index: int,
     payload: ActionDecision,
 ):
-    if not mission_runtime.decide_action(mission_id, action_index, payload.decision):
+    if not await mission_runtime.decide_action(mission_id, action_index, payload.decision):
         raise HTTPException(status_code=404, detail="Mission or action not found")
     return {
         "mission_id": mission_id,

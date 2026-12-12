@@ -7,8 +7,7 @@ from uuid import uuid4
 from config import settings
 from models.mission import CoordinatorInput
 from mcp_tools.mongodb_tool import mongodb_mcp
-from google.adk.sessions import InMemorySessionService
-from google.genai import types
+from services.agent_steps import Action, Draft, Forecast, Incident, Resources, invoke
 
 def utc_timestamp() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -29,7 +28,6 @@ class MissionRuntime:
     def __init__(self) -> None:
         self._tasks: set[asyncio.Task] = set()
         self.missions: dict[str, MissionRecord] = {}
-        self.session_service = InMemorySessionService()
 
     def _register(self, payload: CoordinatorInput) -> MissionRecord:
         mission_id = uuid4().hex
@@ -61,7 +59,7 @@ class MissionRuntime:
             else:
                 await self._run(record)
         except Exception:
-            logging.exception("Mission %s failed", record.mission_id)
+            logging.error("Mission %s failed", record.mission_id)
             record.status = "failed"
             await self._emit(record, "agent_failed", agent=self._current_agent(record),
                              message="Mission failed. Check the backend logs.")
@@ -82,7 +80,7 @@ class MissionRuntime:
         if record and queue in record.subscribers:
             record.subscribers.remove(queue)
 
-    def decide_action(self, mission_id: str, action_index: int, decision: str) -> bool:
+    async def decide_action(self, mission_id: str, action_index: int, decision: str) -> bool:
         record = self.get(mission_id)
         if record is None or record.result is None:
             return False
@@ -92,19 +90,12 @@ class MissionRuntime:
         if action_index < 0 or action_index >= len(actions):
             return False
 
-        record.action_decisions[action_index] = decision
-
-        if settings.demo_mode:
-            return True
-
-        asyncio.create_task(
-            mongodb_mcp.update_one(
-                "missions",
-                {"mission_id": mission_id},
+        if not settings.demo_mode:
+            await mongodb_mcp.update_one(
+                "missions", {"mission_id": mission_id},
                 {f"action_decisions.{action_index}": decision},
             )
-        )
-
+        record.action_decisions[action_index] = decision
         return True
 
     async def _emit(self, record: MissionRecord, event_type: str, **data: Any) -> None:
@@ -224,18 +215,10 @@ class MissionRuntime:
             ],
         }
 
-        for index, action_str in enumerate(operation_json["actions"]):
-            await self._emit(
-                record,
-                "action_generated",
-                action_index=index,
-                action={
-                    "action_id": f"ACT-00{index+1}",
-                    "description": action_str,
-                    "priority": "high",
-                    "impact": "Mitigates congestion.",
-                },
-            )
+        for index, description in enumerate(operation_json["actions"]):
+            action = Action(action=description, location="Demo venue",
+                            priority="high", impact="Illustrative only")
+            await self._emit(record, "action_generated", action_index=index, action=action.event(index))
 
         record.result = {
             "agents": {
@@ -255,260 +238,53 @@ class MissionRuntime:
         )
 
     async def _run(self, record: MissionRecord) -> None:
-        """
-        PRODUCTION NATIVE FLOW (No Mock Data)
-        Fully compliant with Google Cloud ADK & MongoDB MCP Server specifications.
-        """
-        import json
-        from google.adk.runners import Runner
-
         from adk_agents.forecast_agent import forecast_agent
         from adk_agents.incident_agent import incident_agent
         from adk_agents.resource_agent import resource_agent
         from adk_agents.operation_agent import operation_agent
 
         data = record.payload
-        try:
-            await self._emit(
-                record,
-                "mission_started",
-                mission_id=record.mission_id,
-                message=f"Mission compiled for {data.event_name or 'selected event'}.",
-            )
+        await self._emit(record, "mission_started", mission_id=record.mission_id,
+                         message="Preparing draft for review.")
+        await self._emit(record, "agent_completed", agent="coordinator")
 
-            await self._emit(record, "agent_running", agent="coordinator", thought="Analyzing operational context...")
+        async def step(previous, name, agent, payload, schema):
+            await self._emit(record, "agent_handoff", from_agent=previous, to_agent=name)
+            await self._emit(record, "agent_running", agent=name, thought=f"Running {name}")
+            output = await invoke(agent, payload, schema, record.mission_id)
+            if isinstance(output, Incident) and not output.playbook_found:
+                raise ValueError("Missing playbook")
+            if isinstance(output, Resources) and not output.template_found:
+                raise ValueError("Missing resource template")
+            await self._emit(record, "agent_completed", agent=name)
+            return output
 
-            historical_events = await mongodb_mcp.find("events", {})
-            print("STEP 1")
-            await self._emit(
-                record,
-                "activity",
-                agent="coordinator",
-                message=f"Loaded {len(historical_events)} historical events from MongoDB MCP for pattern comparison."
-            )
-            print("STEP 2")
-            await self._emit(record, "agent_completed", agent="coordinator")
-            print("STEP 3")
-            await self._emit(record, "agent_handoff", from_agent="coordinator", to_agent="forecast")
-            print("STEP 4")
-            await self._emit(record, "agent_running", agent="forecast", thought="Invoking Forecast Agent for crowd density analysis...")
-            
-            record.session = await self.session_service.create_session(
-                app_name="crowdpilot",
-                user_id="crowdpilot",
-            )
-            print(f"[SESSION CREATED] {record.session.id}")
+        forecast = await step("coordinator", "forecast", forecast_agent,
+                              data.model_dump(include={"expected_attendance", "venue_capacity",
+                                                       "weather_condition", "time_window"}), Forecast)
+        context = {"forecast": dict(forecast.model_dump(), attendance=data.expected_attendance,
+                                    capacity=data.venue_capacity,
+                                    utilization_ratio=data.expected_attendance / data.venue_capacity)}
+        incident = await step("forecast", "incident", incident_agent, {
+            **context, "incidents": [item.model_dump(include={"location", "severity", "status"})
+                                     for item in data.incident_data],
+        }, Incident)
+        context["incident"] = incident.model_dump()
+        resource = await step("incident", "resource", resource_agent, incident.model_dump(
+            include={"severity", "location", "required_units", "incident_type"}), Resources)
+        context["resource"] = resource.model_dump()
+        draft = await step("resource", "action", operation_agent, context, Draft)
+        result = {"agents": context, "operation": draft.model_dump()}
+        await mongodb_mcp.insert_one("missions", {
+            "mission_id": record.mission_id, "status": "draft", "result": result,
+            "updated_at": utc_timestamp(),
+        })
+        record.result = result
+        for index, action in enumerate(draft.actions):
+            await self._emit(record, "action_generated", action_index=index, action=action.event(index))
+        record.status = "completed"
+        await self._emit(record, "mission_completed", result=result)
 
-            forecast_runner = Runner(
-                agent=forecast_agent,
-                app_name="crowdpilot",
-                session_service=self.session_service
-            )
-            forecast_prompt = types.Content(
-                role="user",
-                parts=[types.Part(text=json.dumps(record.payload.model_dump(mode="json")))])
-            
-            print(f"[FORECAST RUNNER] using session.id = {record.session.id}")
-            
-            forecast_response = ""
-            async for event in forecast_runner.run_async(user_id="crowdpilot", session_id=record.session.id, new_message=forecast_prompt):
-                if event.is_final_response():
-                    if event.content and hasattr(event.content, 'parts') and event.content.parts:
-                        forecast_response = event.content.parts[0].text or ""
-                    
-            if not forecast_response.strip():
-                raise RuntimeError("Forecast Agent returned an empty response (likely 429 Rate Limit).")
-
-            try:
-                clean = forecast_response.strip().replace("```json", "").replace("```", "").strip()
-                forecast_json = json.loads(clean)
-            except json.JSONDecodeError as e:
-                raise RuntimeError(f"Forecast agent returned invalid JSON: {forecast_response!r}") from e
-
-            forecast_json.update(
-                attendance=data.expected_attendance,
-                capacity=data.venue_capacity,
-                utilization_ratio=data.expected_attendance / data.venue_capacity,
-            )
-            await self._emit(record, "activity", agent="forecast", message=f"Risk assessment concluded: {forecast_json.get('risk_level', 'unknown')} risk layer generated.")
-            await self._emit(record, "agent_completed", agent="forecast", output=forecast_json)
-            await self._emit(record, "agent_handoff", from_agent="forecast", to_agent="incident")
-            
-            print("[RATE LIMIT PROTECTION] waiting 15 seconds...")
-            await asyncio.sleep(15)
-            
-            await self._emit(record, "agent_running", agent="incident", thought="Evaluating risks against MongoDB playbooks...")
-
-            incident_runner = Runner(
-                agent=incident_agent,
-                app_name="crowdpilot",
-                session_service=self.session_service,
-            )
-            incident_prompt = types.Content(
-                role="user",
-                parts=[
-                    types.Part(
-                        text=json.dumps({"forecast": forecast_json, "incidents": [
-                            item.model_dump(mode="json") for item in data.incident_data
-                        ]})
-                    )
-                ]
-            )
-            print(f"[INCIDENT RUNNER] using session.id = {record.session.id}")
-
-            incident_response = ""
-            async for event in incident_runner.run_async(user_id="crowdpilot", session_id=record.session.id, new_message=incident_prompt):
-                if event.is_final_response():
-                    if event.content and hasattr(event.content, 'parts') and event.content.parts:
-                        incident_response = event.content.parts[0].text or ""
-                    
-            if not incident_response.strip():
-                raise RuntimeError("Incident Agent returned an empty response (likely 429 Rate Limit).")
-                    
-            try:
-                clean = incident_response.strip().replace("```json", "").replace("```", "").strip()
-                incident_json = json.loads(clean)
-            except json.JSONDecodeError as e:
-                raise RuntimeError(f"Incident agent returned invalid JSON: {incident_response!r}") from e
-
-            await self._emit(record, "activity", agent="incident", message=f"Incident pattern classified: {incident_json.get('incident_type', 'None')}. Review the proposed response.")
-            await self._emit(record, "agent_completed", agent="incident", output=incident_json)
-            await self._emit(record, "agent_handoff", from_agent="incident", to_agent="resource")
-            
-            print("[RATE LIMIT PROTECTION] waiting 15 seconds...")
-            await asyncio.sleep(15)
-            
-            await self._emit(record, "agent_running", agent="resource", thought="Calculating security and medical assets...")
-
-            resource_runner = Runner(
-                agent=resource_agent,
-                app_name="crowdpilot",
-                session_service=self.session_service,
-            )
-            resource_prompt = types.Content(
-                role="user",
-                parts=[
-                    types.Part(
-                        text=json.dumps(incident_json)
-                    )
-                ]
-            )
-            print(f"[RESOURCE RUNNER] using session.id = {record.session.id}")
-
-            resource_response = ""
-            async for event in resource_runner.run_async(user_id="crowdpilot", session_id=record.session.id, new_message=resource_prompt):
-                if event.is_final_response():
-                    if event.content and hasattr(event.content, 'parts') and event.content.parts:
-                        resource_response = event.content.parts[0].text or ""
-                    
-            if not resource_response.strip():
-                raise RuntimeError("Resource Agent returned an empty response (likely 429 Rate Limit).")
-
-            try:
-                clean = resource_response.strip().replace("```json", "").replace("```", "").strip()
-                resource_json = json.loads(clean)
-            except json.JSONDecodeError as e:
-                raise RuntimeError(f"Resource agent returned invalid JSON: {resource_response!r}") from e
-
-            await self._emit(record, "activity", agent="resource", message=f"Resource allocation finalized. Required units mapped to affected sectors.")
-            await self._emit(record, "agent_completed", agent="resource", output=resource_json)
-            await self._emit(record, "agent_handoff", from_agent="resource", to_agent="action")
-
-            print("[RATE LIMIT PROTECTION] waiting 15 seconds...")
-            await asyncio.sleep(15)
-            
-            await self._emit(record, "agent_running", agent="action", thought="Compiling final operational deployment plan...")
-
-            operation_runner = Runner(
-                agent=operation_agent,
-                app_name="crowdpilot",
-                session_service=self.session_service,
-            )
-            combined_context = {
-                "forecast": forecast_json,
-                "incident": incident_json,
-                "resource": resource_json
-            }
-            operation_prompt = types.Content(
-                role="user",
-                parts=[types.Part(text=json.dumps(combined_context))]
-                )
-            print(f"[OPERATION RUNNER] using session.id = {record.session.id}")
-
-            operation_response = ""
-            async for event in operation_runner.run_async(user_id="crowdpilot", session_id=record.session.id, new_message=operation_prompt):
-                if event.is_final_response():
-                    if event.content and hasattr(event.content, 'parts') and event.content.parts:
-                        operation_response = event.content.parts[0].text or ""
-                    
-            if not operation_response.strip():
-                raise RuntimeError("Operation Agent returned an empty response (likely 429 Rate Limit).")
-
-            try:
-                clean = operation_response.strip().replace("```json", "").replace("```", "").strip()
-                operation_json = json.loads(clean)
-            except json.JSONDecodeError as e:
-                raise RuntimeError(f"Operation agent returned invalid JSON: {operation_response!r}") from e
-
-            for index, action_str in enumerate(operation_json.get("actions", [])):
-                action = {
-                    "action_id": f"ACT-00{index+1}",
-                    "description": action_str,
-                    "priority": operation_json.get("priority", "medium"),
-                    "impact": "Mitigates critical congestion layer."
-                }
-                await self._emit(
-                    record,
-                    "action_generated",
-                    action_index=index,
-                    action=action
-                )
-
-            await self._emit(record, "activity", agent="action", message="Draft plan generated for operator review.")
-            await self._emit(record, "agent_completed", agent="action", output=operation_json)
-
-            await mongodb_mcp.insert_one(
-                "mission_results",
-                {
-                    "mission_id": record.mission_id,
-                    "event_name": data.event_name,
-                    "status": "completed",
-                    "updated_at": utc_timestamp(),
-                    "pipeline_payload": combined_context
-                }
-            )
-
-            record.result = {
-                "agents": {
-                    "forecast": forecast_json,
-                    "incident": incident_json,
-                    "resource": resource_json
-                },
-                "operation": operation_json
-            }
-            record.status = "completed"
-
-            await self._emit(
-                record,
-                "mission_completed",
-                result=record.result
-            )
-
-        except Exception as exc:
-            import traceback
-            print("\n========== FULL ERROR ==========")
-            traceback.print_exc()
-            print("ERROR:", exc)
-            print("================================\n")
-            
-            record.status = "failed"
-            await self._emit(
-                record,
-                "agent_failed",
-                agent=self._current_agent(record),
-                message="Agent execution failed. Check the backend logs."
-                )
-            
     @staticmethod
     def _current_agent(record: MissionRecord) -> str:
         for event in reversed(record.events):

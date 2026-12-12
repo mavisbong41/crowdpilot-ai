@@ -63,6 +63,8 @@ class MongoMCPClient:
         # No lock needed here: MCP stdio sessions handle one request at a time
         # and the connect lock above already serialises the initialisation path.
         result = await self.session.call_tool(tool_name, arguments)
+        if result.isError:
+            raise RuntimeError("MCP call failed")
         return result
 
 
